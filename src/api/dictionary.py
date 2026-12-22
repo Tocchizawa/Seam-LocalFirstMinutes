@@ -1,7 +1,7 @@
 """辞書 (用語集自動生成 / 誤転写補正) API。
 
 CLI provider (claude_code/codex) の agentic mode は 1〜数分かかるので、
-WebView の fetch がタイムアウトしないようジョブキュー方式にしてある。
+画面側の fetch がタイムアウトしないようジョブキュー方式にしてある。
 - POST /auto-generate         → job を作成して即座に job_id を返す
 - GET  /auto-generate/{job_id} → 進捗 / 完了結果を返す
 """

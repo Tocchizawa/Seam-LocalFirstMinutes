@@ -179,6 +179,15 @@ public struct RecordingIdleReminder: Decodable, Sendable {
     public let silentForSec: Int
 }
 
+public struct MinutesExported: Decodable, Sendable {
+    public let minutesId: String
+    public let path: String
+}
+
+public struct MinutesExportFailed: Decodable, Sendable {
+    public let minutesId: String
+}
+
 public enum BackendEvent: Decodable, Sendable {
     case recording(RecordingUpdate)
     case stopped(RecordingResult)
@@ -189,6 +198,8 @@ public enum BackendEvent: Decodable, Sendable {
     case transcriptionError(TranscriptionError)
     case pipelineError(TranscriptionError)
     case pipeline(PipelineStatus)
+    case minutesExported(MinutesExported)
+    case minutesExportFailed(MinutesExportFailed)
     case other(String)
 
     private enum Keys: CodingKey { case type, data }
@@ -215,6 +226,10 @@ public enum BackendEvent: Decodable, Sendable {
             self = .pipelineError(try container.decode(TranscriptionError.self, forKey: .data))
         case "pipeline_progress":
             self = .pipeline(try container.decode(PipelineStatus.self, forKey: .data))
+        case "minutes_exported":
+            self = .minutesExported(try container.decode(MinutesExported.self, forKey: .data))
+        case "minutes_export_failed":
+            self = .minutesExportFailed(try container.decode(MinutesExportFailed.self, forKey: .data))
         default:
             self = .other(type)
         }

@@ -21,6 +21,12 @@ package final class AudioLevelMeter: ObservableObject {
 
 @MainActor
 package final class WorkspaceSession: ObservableObject {
+    package struct AutomaticExport: Equatable, Sendable {
+        package let revision: Int
+        package let minutesID: String
+        package let destination: URL
+    }
+
     package struct Capture {
         package enum Phase { case starting, running, paused, stopping }
 
@@ -77,6 +83,7 @@ package final class WorkspaceSession: ObservableObject {
     @Published private(set) var work: [PipelineStatus] = []
     @Published private(set) var summaries: [ActiveSummary] = []
     @Published private(set) var recovery: RecoveryStatus?
+    @Published package private(set) var automaticExport: AutomaticExport?
     @Published var importingAudioName: String?
     @Published private(set) var archiveRevision = 0
     @Published private(set) var meetingNotesRevision = 0
@@ -103,11 +110,18 @@ package final class WorkspaceSession: ObservableObject {
     }
 
     private var captureRevision = 0
+    private var automaticExportRevision = 0
     private var requestedNotifications = false
     private var needsSummaryRefresh = false
     private var hasWorkSnapshot = false
 
     package init(api: SeamAPI) { self.api = api }
+
+    package func consumeAutomaticExport(for minutesID: String) -> URL? {
+        guard let result = automaticExport, result.minutesID == minutesID else { return nil }
+        automaticExport = nil
+        return result.destination
+    }
 
     package var canRestartForUpdate: Bool {
         hasWorkSnapshot && connected && capture == nil && backgroundActivities.isEmpty
@@ -415,6 +429,17 @@ package final class WorkspaceSession: ObservableObject {
             } else if progress.state == "error", capture?.id == id {
                 install(nil)
                 if let message = progress.error { error = message }
+            }
+        case .minutesExported(let result):
+            automaticExportRevision += 1
+            automaticExport = AutomaticExport(
+                revision: automaticExportRevision,
+                minutesID: result.minutesId,
+                destination: URL(fileURLWithPath: result.path),
+            )
+        case .minutesExportFailed(_):
+            if error == nil {
+                error = "自動書き出しに失敗しました。議事録画面から再度書き出してください。"
             }
         case .other(let type):
             if type == "meeting_notes_changed" { meetingNotesRevision += 1 }

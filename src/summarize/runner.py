@@ -83,6 +83,16 @@ def _record_codex_usage(minutes_id: str, model: str | None, usage: dict[str, int
         logger.warning("[summary] failed to persist Codex usage: %s", exc)
 
 
+def _export_minutes_markdown(
+    minutes: dict, output_dir: str, project_name: str,
+) -> str:
+    """保存済みの要約と全文文字起こしをプロジェクト出力先へ書き出す。"""
+    from src.storage.export import export_to_dir
+
+    path = export_to_dir(minutes, output_dir, project_name)
+    return str(path)
+
+
 def get_codex_usage_summary(days: int = 30) -> dict[str, Any]:
     days = max(1, min(365, int(days)))
     cutoff = time.time() - days * 24 * 60 * 60
@@ -1211,6 +1221,8 @@ class SummaryRunner:
             result.duration_sec, result.output_chars,
         )
 
+        await self._auto_export_minutes(minutes_id)
+
         # ─── 辞書整理 (Phase B) をバックグラウンドで実行 ───
         # transcript と glossary/docs を LLM で照合し、新規 glossary + 誤転写ペアを発見。
         # ここを await しないことで、UI への "summary_done" は即時届く。
@@ -1221,6 +1233,45 @@ class SummaryRunner:
         if previous_phase_b is not None and not previous_phase_b.done():
             return
         self._schedule_phase_b(minutes_id, result.provider, persist=False)
+
+    async def _auto_export_minutes(
+        self, minutes_id: str, *, notify: bool = True,
+    ) -> None:
+        """要約と保存済みの全文文字起こしをプロジェクト出力先へ書き出す。"""
+        try:
+            from src.project.manager import project_manager
+            from src.speakers import speaker_memory
+            from src.storage.db import db
+
+            minutes = db.get_minutes(minutes_id)
+            if minutes is None:
+                raise RuntimeError("書き出す議事録が見つかりません")
+            project = project_manager.get(str(minutes.get("project_id") or ""))
+            if project is None:
+                raise RuntimeError("議事録のプロジェクトが見つかりません")
+
+            transcript = minutes.get("transcript")
+            if isinstance(transcript, list):
+                minutes = dict(minutes)
+                minutes["transcript"] = speaker_memory.apply_latest_labels(transcript)
+            path = await asyncio.to_thread(
+                _export_minutes_markdown,
+                minutes,
+                project.output_dir,
+                project.name,
+            )
+            if notify:
+                await self._broadcast({
+                    "type": "minutes_exported",
+                    "data": {"minutes_id": minutes_id, "path": path},
+                })
+        except Exception:
+            logger.exception("[summary] automatic Markdown export failed: %s", minutes_id)
+            if notify:
+                await self._broadcast({
+                    "type": "minutes_export_failed",
+                    "data": {"minutes_id": minutes_id},
+                })
 
     def _schedule_phase_b(
         self,
@@ -1499,6 +1550,7 @@ class SummaryRunner:
                 "[phase-b] applied %d replacement(s) on minutes %s",
                 replaced_count, minutes_id,
             )
+            await self._auto_export_minutes(minutes_id, notify=False)
         if extraction_error is not None:
             raise extraction_error
         return replaced_count
