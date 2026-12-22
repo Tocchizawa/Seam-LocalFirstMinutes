@@ -83,6 +83,10 @@ struct ArchiveDetail: View {
             guard !Task.isCancelled, exportNotice?.id == id else { return }
             exportNotice = nil
         }
+        .task(id: session.automaticExport?.revision) {
+            guard let destination = session.consumeAutomaticExport(for: item.id) else { return }
+            exportNotice = ExportNotice(destination: destination)
+        }
         .task(id: session.archiveRevision) {
             await refresh()
         }
