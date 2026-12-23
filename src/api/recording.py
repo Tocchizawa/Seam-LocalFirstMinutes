@@ -666,8 +666,14 @@ def _make_emit_speech_event(
                 if persist and (pipeline := _pipelines.get(session_id)) is not None:
                     pipeline["transcript_preview"] = payload if payload.get("text") else None
                 await ws_manager.broadcast({"type": event_type, "data": payload})
-            elif event_type == "transcription_error" and broadcast_errors:
-                await ws_manager.broadcast({"type": event_type, "data": payload})
+            elif event_type == "transcription_error":
+                logger.warning(
+                    "Apple Speech helper reported an error [%s]: %s",
+                    session_id,
+                    payload.get("message") or "unknown error",
+                )
+                if broadcast_errors:
+                    await ws_manager.broadcast({"type": event_type, "data": payload})
         except Exception:
             logger.exception("Apple Speech event broadcast failed [%s]", session_id)
     return emit

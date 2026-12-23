@@ -1240,7 +1240,6 @@ class SummaryRunner:
         """要約と保存済みの全文文字起こしをプロジェクト出力先へ書き出す。"""
         try:
             from src.project.manager import project_manager
-            from src.speakers import speaker_memory
             from src.storage.db import db
 
             minutes = db.get_minutes(minutes_id)
@@ -1250,10 +1249,6 @@ class SummaryRunner:
             if project is None:
                 raise RuntimeError("議事録のプロジェクトが見つかりません")
 
-            transcript = minutes.get("transcript")
-            if isinstance(transcript, list):
-                minutes = dict(minutes)
-                minutes["transcript"] = speaker_memory.apply_latest_labels(transcript)
             path = await asyncio.to_thread(
                 _export_minutes_markdown,
                 minutes,
