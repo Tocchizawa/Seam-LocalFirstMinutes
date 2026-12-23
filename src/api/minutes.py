@@ -703,6 +703,8 @@ async def _run_retranscribe(
         await rec_mod._broadcast_pipeline(session_id)
     except Exception as e:
         _retranscribe_processes.pop(session_id, None)
+        # 失敗した処理を起動のたびに自動再試行しない。再実行は画面から行える。
+        rec_mod._delete_session_meta(session_id)
         logger.exception("Apple Speech retranscription failed [%s]", session_id)
         rec_mod._pipelines[session_id].update({"state": "error", "message": str(e), "error": str(e)})
         await ws_manager.broadcast({"type": "pipeline_error", "data": {"session_id": session_id, "message": str(e)}})
